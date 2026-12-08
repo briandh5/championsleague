@@ -66,7 +66,7 @@ npm run build       # build de producción
 ```
 
 La lógica que no depende de React vive en [`lib/dominio`](lib/dominio) y tiene pruebas:
-tabla de posiciones y desempates, estado y minuto del partido, conversión de hora de Madrid
+tabla de posiciones con los 8 criterios de desempate del reglamento UEFA 2026/27 (art. 18), estado y minuto del partido, conversión de hora de Madrid
 (comparada día por día con la zona `Europe/Madrid`), enlaces cortos, hashtags, Google Calendar,
 citas del chat y el emparejamiento de nombres de clubes con ESPN. GitHub Actions corre las tres
 revisiones en cada pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).

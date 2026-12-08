@@ -53,5 +53,15 @@ export interface FilaTabla {
   gf: number;
   gc: number;
   pts: number;
+  /** Goles anotados de visitante (criterio 3 de desempate). */
+  gfVisita: number;
+  /** Partidos ganados de visitante (criterio 5). */
+  gVisita: number;
+  /** Ids de los rivales ya enfrentados (criterios 6 a 8). */
+  rivales: string[];
+  /** Suma de puntos, diferencia de goles y goles a favor de esos rivales. */
+  rivalesPts: number;
+  rivalesDg: number;
+  rivalesGf: number;
 }
 
