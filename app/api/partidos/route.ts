@@ -99,14 +99,34 @@ function estadoESPN(nombre: string): Partido["estado"] {
   return "programado";
 }
 
+const MARCADOR_ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard";
+
+async function eventosESPN(fechas: string): Promise<EventoESPN[] | null> {
+  try {
+    const r = await fetch(`${MARCADOR_ESPN}?dates=${fechas}&limit=500`, { next: { revalidate: 60 } });
+    if (!r.ok) return null;
+    return ((await r.json()) as { events?: EventoESPN[] }).events ?? [];
+  } catch {
+    return null;
+  }
+}
+
+const aFechaESPN = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+
+/** Días alrededor de hoy, uno por uno (de -10 a +10). Lo anterior ya lo trae el calendario guardado en la app. */
+async function eventosCercanos(): Promise<EventoESPN[]> {
+  const hoy = Date.now();
+  const dias = Array.from({ length: 21 }, (_, i) => aFechaESPN(new Date(hoy + (i - 10) * 86_400_000)));
+  const porDia = await Promise.all(dias.map((d) => eventosESPN(d)));
+  return porDia.flatMap((x) => x ?? []);
+}
+
 async function desdeESPN(): Promise<Partido[]> {
-  // Toda la temporada en una sola llamada.
-  const r = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard?dates=20260701-20270630&limit=500", {
-    next: { revalidate: 60 },
-  });
-  if (!r.ok) return [];
-  const j = (await r.json()) as { events?: EventoESPN[] };
-  return (j.events ?? []).flatMap((e) => {
+  // Toda la temporada en una sola llamada; si ESPN rechaza el rango, se piden los días cercanos uno por uno.
+  const temporada = await eventosESPN("20260701-20270630");
+  const eventos = temporada?.length ? temporada : await eventosCercanos();
+  const vistos = new Set<string>();
+  return eventos.filter((e) => (vistos.has(e.id) ? false : (vistos.add(e.id), true))).flatMap((e) => {
     const c = e.competitions?.[0];
     const casa = c?.competitors.find((x) => x.homeAway === "home");
     const fuera = c?.competitors.find((x) => x.homeAway === "away");
