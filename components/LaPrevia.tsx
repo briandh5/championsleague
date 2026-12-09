@@ -1574,6 +1574,9 @@ function FichaClub({ equipo, x, y, ancho, alto, onCerrar }: { equipo: Equipo; x:
   );
 }
 
+/** Milisegundos que se espera un segundo toque antes de tomar el primero como "poner pin". */
+const ESPERA_DOBLE_TOQUE = 280;
+
 function MapaSvg({
   planes,
   partidosPorId,
@@ -1607,6 +1610,13 @@ function MapaSvg({
   const punteros = useRef(new Map<number, { x: number; y: number }>());
   const gesto = useRef<{ x: number; y: number; vista: VistaMapa; movido: boolean; dist?: number; k?: number } | null>(null);
   const animacion = useRef<number | null>(null);
+  /** Último toque sin arrastre: espera un momento por si llega el segundo (doble toque = acercar). */
+  const toque = useRef<{ t: number; x: number; y: number; espera: number } | null>(null);
+  const olvidarToque = () => {
+    if (toque.current) clearTimeout(toque.current.espera);
+    toque.current = null;
+  };
+  useEffect(() => olvidarToque, []);
 
   useEffect(() => {
     const el = caja.current;
@@ -1764,6 +1774,7 @@ function MapaSvg({
       } catch {
         /* sin captura: se sigue igual */
       }
+      olvidarToque();
       const dist = Math.max(40, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
       gesto.current = { x: 0, y: 0, vista: vistaRef.current, movido: true, dist, k: vistaRef.current.k };
     }
@@ -1787,6 +1798,7 @@ function MapaSvg({
     const dy = pts[0].y - g.y;
     if (!g.movido && Math.hypot(dx, dy) > 5) {
       g.movido = true;
+      olvidarToque();
       e.currentTarget.setPointerCapture(e.pointerId);
     }
     if (g.movido) setVista(limitar({ k: g.vista.k, x: g.vista.x + dx, y: g.vista.y + dy }));
@@ -1810,12 +1822,25 @@ function MapaSvg({
     const [lng, lat] = coords;
     const vuelta = proy([lng, lat]);
     if (!vuelta || Math.hypot(vuelta[0] - (p.x - v.x) / v.k, vuelta[1] - (p.y - v.y) / v.k) > 1) return; // fuera del globo
-    // Poniendo pin: el pin está fijo al centro; tocar un lugar lo trae al centro (sin cambiar el zoom).
-    if (modoPin) {
-      const q = proy([lng, lat]);
-      if (q) irA({ k: v.k, x: tam.w / 2 - q[0] * v.k, y: tam.h / 2 - q[1] * v.k });
+    // Un toque pone el pin ahí; dos toques seguidos en el mismo sitio acercan el mapa.
+    const ahora = performance.now();
+    const previo = toque.current;
+    if (previo && ahora - previo.t < ESPERA_DOBLE_TOQUE && Math.hypot(previo.x - p.x, previo.y - p.y) < 30) {
+      olvidarToque();
+      acercar(p, lng, lat);
       return;
     }
+    olvidarToque();
+    const espera = window.setTimeout(() => {
+      toque.current = null;
+      onElegir(lat, lng);
+    }, ESPERA_DOBLE_TOQUE);
+    toque.current = { t: ahora, x: p.x, y: p.y, espera };
+  };
+
+  /** Doble toque: acerca por niveles (continente, país, estado) o al doble donde tocaste. */
+  const acercar = (p: { x: number; y: number }, lng: number, lat: number) => {
+    const v = vistaRef.current;
     // Vista por continentes: tocar uno acerca el mapa a esa zona.
     const escala = Math.min(1, Math.max(tam.w, 1) / 820);
     if (v.k * escala >= ZOOM_PAISES) {
@@ -2225,7 +2250,7 @@ function MapaSvg({
             exit={{ opacity: 0 }}
             className="pointer-events-none absolute inset-x-0 top-[5.5rem] z-10 mx-auto w-max max-w-[70%] rounded-full border-2 border-noche bg-white/95 px-3 py-1.5 text-center text-xs font-bold text-noche shadow-comic"
           >
-            Toca un continente para acercarte · o pellizca con dos dedos
+            Toca para poner tu pin · doble toque para acercarte
           </motion.p>
         )}
       </AnimatePresence>
@@ -4310,6 +4335,9 @@ export default function LaPrevia() {
   };
 
   const elegirPunto = (lat: number, lng: number) => {
+    // Tocar el mapa sin haber pulsado "Poner mi pin" empieza un plan nuevo, sin partido elegido.
+    if (!modoPin) setPartidoPin(null);
+    setAbierto(null);
     setBorrador({ lat, lng });
     setModoPin(false);
   };
@@ -4657,7 +4685,7 @@ export default function LaPrevia() {
                 <motion.span animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1 }} className="text-2xl">
                   📍
                 </motion.span>
-                <p className="flex-1 text-sm font-extrabold leading-tight">Mueve el mapa (o toca el lugar) para dejar el pin justo donde se juntan y pulsa "Clavar aquí".</p>
+                <p className="flex-1 text-sm font-extrabold leading-tight">Toca el lugar donde se juntan, o mueve el mapa y pulsa "Clavar aquí". Doble toque para acercar.</p>
                 <button onClick={() => setModoPin(false)} aria-label="Cancelar" className="rounded-lg p-1 hover:bg-noche/10">
                   <X className="h-5 w-5" />
                 </button>
