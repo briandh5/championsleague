@@ -90,7 +90,9 @@ import {
 export type { Equipo, Fase, Gol, Partido } from "@/lib/dominio/tipos";
 
 
-type TipoLugar = "bar" | "restaurante" | "casa";
+/** Dónde se ve el partido. Los planes viejos pueden traer "bar" o "restaurante": cuentan como "lugar". */
+type TipoLugar = "lugar" | "casa";
+const tipoDe = (t: string): TipoLugar => (t === "casa" ? "casa" : "lugar");
 
 
 interface Mensaje {
@@ -407,8 +409,8 @@ function descargarIcs(titulo: string, inicio: string, lugar: string, detalles: s
 }
 
 
-const EMOJI: Record<TipoLugar, string> = { bar: "🍺", restaurante: "🌮", casa: "🏠" };
-const NOMBRE_TIPO: Record<TipoLugar, string> = { bar: "Bar", restaurante: "Restaurante", casa: "Casa" };
+const EMOJI: Record<TipoLugar, string> = { lugar: "📺", casa: "🏠" };
+const NOMBRE_TIPO: Record<TipoLugar, string> = { lugar: "Lugar", casa: "Casa" };
 
 /* ─────────────────────────── Hooks de estado ─────────────────────────── */
 
@@ -699,7 +701,7 @@ function TarjetaPartido({
               onClick={() => onVerPlan(pl)}
               className="shrink-0 rounded-full bg-oro/15 px-2.5 py-1 text-xs font-bold text-oro ring-1 ring-oro/30 transition hover:bg-oro/25"
             >
-              {EMOJI[pl.tipo]} {pl.hashtag}
+              {EMOJI[tipoDe(pl.tipo)]} {pl.hashtag}
             </button>
           ))}
         </div>
@@ -1375,7 +1377,7 @@ function PinSvg({ tipo, color, activo, etiqueta, nuevo }: { tipo: TipoLugar | "n
         <path d="M22 2C11 2 2 10.6 2 21.4 2 36 22 52 22 52s20-16 20-30.6C42 10.6 33 2 22 2z" fill={color} stroke="#0b0e28" strokeWidth="3.5" strokeLinejoin="round" />
         <circle cx="22" cy="21" r="12.5" fill="#fff" stroke="#0b0e28" strokeWidth="2.5" />
         <text x="22" y="27" textAnchor="middle" fontSize="16">
-          {tipo === "nuevo" ? "⚽" : EMOJI[tipo]}
+          {tipo === "nuevo" ? "⚽" : EMOJI[tipoDe(tipo)]}
         </text>
       </g>
       {etiqueta && (
@@ -2309,7 +2311,7 @@ function Buscador({
                   }}
                   className="flex w-full items-center gap-3 border-t border-white/5 px-3 py-2.5 text-left hover:bg-white/5"
                 >
-                  <span className="text-xl">{EMOJI[pl.tipo]}</span>
+                  <span className="text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-oro">{pl.hashtag}</span>
                     <span className="block truncate text-xs text-white/60">
@@ -2677,7 +2679,7 @@ function FormularioPin({
     };
   }, [punto.lat, punto.lng]);
   const [lugar, setLugar] = useState("");
-  const [tipo, setTipo] = useState<TipoLugar>("bar");
+  const [tipo, setTipo] = useState<TipoLugar>("lugar");
   const [hashtag, setHashtag] = useState("#");
   const [tocadoTag, setTocadoTag] = useState(false);
   const [anfitrion, setAnfitrion] = useState(yo);
@@ -2757,7 +2759,7 @@ function FormularioPin({
         </Campo>
 
         <Campo etiqueta="¿Dónde se juntan?">
-          <div className="mb-2 grid grid-cols-3 gap-2">
+          <div className="mb-2 grid grid-cols-2 gap-2">
             {(Object.keys(EMOJI) as TipoLugar[]).map((t) => (
               <motion.button
                 key={t}
@@ -2777,7 +2779,7 @@ function FormularioPin({
             value={lugar}
             onChange={(e) => setLugar(e.target.value)}
             className={claseInput}
-            placeholder={tipo === "casa" ? "Casa de Memo" : tipo === "bar" ? "La Cantina del Gol" : "Tacos El Güero"}
+            placeholder={tipo === "casa" ? "Casa de Memo" : "La Terraza del Gol"}
           />
         </Campo>
 
@@ -2935,7 +2937,7 @@ function DetallePlan({
 
         {/* Lugar */}
         <div className="flex items-start gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-oro/15 text-2xl ring-1 ring-oro/30">{EMOJI[plan.tipo]}</span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-oro/15 text-2xl ring-1 ring-oro/30">{EMOJI[tipoDe(plan.tipo)]}</span>
           <div className="min-w-0">
             <p className="font-display text-xl font-bold leading-tight">{plan.lugar}</p>
             <p className="text-sm text-white/60">
@@ -3139,7 +3141,7 @@ function ListaPlanes({
               onClick={() => onAbrir(pl)}
               className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-noche-800/80 p-3 text-left transition hover:border-neon/40"
             >
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[.06] text-xl">{EMOJI[pl.tipo]}</span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[.06] text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate font-extrabold text-oro">{pl.hashtag}</span>
@@ -3293,7 +3295,7 @@ async function leerNube(recordatorios: Recordatorios): Promise<{ planes: Plan[];
     estado: f.estado,
     ciudad: f.ciudad,
     lugar: f.lugar,
-    tipo: f.tipo,
+    tipo: tipoDe(f.tipo),
     hashtag: f.hashtag,
     anfitrion: f.anfitrion,
     invitados: f.invitados ?? [],
@@ -3442,7 +3444,7 @@ function CentroPersonal({
       tipo: "plan",
       nodo: (
         <button onClick={() => onAbrirPlan(pl)} className="flex w-full items-center gap-3 text-left">
-          <span className="text-xl">{EMOJI[pl.tipo]}</span>
+          <span className="text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold text-oro">{pl.hashtag}</span>
             <span className="block truncate text-xs text-white/45">
