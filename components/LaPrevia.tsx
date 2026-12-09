@@ -231,27 +231,27 @@ const FASE_LIGA: { jornada: number; dias: [string, string[]][] }[] = [
     jornada: 3,
     dias: [
       ["2026-10-20", ["fen-sla@18:45=2:2", "sab-bvb@18:45=1:2", "rom-slo=4:0", "por-psv=0:1", "liv-vil=4:3", "mci-aek=5:1", "psg-bar=4:2", "nap-bod=4:3", "vfb-atm=1:1"]],
-      ["2026-10-21", ["com-mun@18:45", "lil-gal@18:45", "avl-vik", "cbr-len", "bay-ars", "int-sha", "rma-rbl", "bet-fey", "scp-lask"]],
+      ["2026-10-21", ["com-mun@18:45=4:1", "lil-gal@18:45=2:4", "avl-vik=3:1", "cbr-len=3:0", "bay-ars=2:2", "int-sha=1:0", "rma-rbl=4:1", "bet-fey=1:0", "scp-lask=2:3"]],
     ],
   },
   {
     jornada: 4,
     dias: [
-      ["2026-11-03", ["sha-scp@18:45", "gal-vfb@18:45", "atm-bay", "bar-avl", "fey-int", "bod-lil", "lask-slo", "mun-rom", "vil-psg"]],
-      ["2026-11-04", ["aek-rma@18:45", "fen-liv@18:45", "bvb-bet", "por-nap", "psv-cbr", "rbl-mci", "len-com", "sla-ars", "vik-sab"]],
+      ["2026-11-03", ["sha-scp@18:45=0:1", "gal-vfb@18:45=2:0", "atm-bay=0:2", "bar-avl=3:0", "fey-int=0:3", "bod-lil=0:0", "lask-slo=4:0", "mun-rom=3:2", "vil-psg=0:6"]],
+      ["2026-11-04", ["aek-rma@18:45=2:3", "fen-liv@18:45=3:2", "bvb-bet=2:1", "por-nap=4:1", "psv-cbr=1:2", "rbl-mci=2:3", "len-com=1:9", "sla-ars=1:2", "vik-sab=4:1"]],
     ],
   },
   {
     jornada: 5,
     dias: [
-      ["2026-11-24", ["bod-lask@18:45", "gal-avl@18:45", "ars-bvb", "com-aek", "fey-por", "mci-nap", "rbl-len", "rma-psv", "slo-bet"]],
-      ["2026-11-25", ["sab-bar@18:45", "sla-vil@18:45", "atm-vik", "cbr-liv", "int-vfb", "sha-fen", "lil-bay", "psg-rom", "scp-mun"]],
+      ["2026-11-24", ["bod-lask@18:45=1:0", "gal-avl@18:45=1:0", "ars-bvb=1:1", "com-aek=1:0", "fey-por=0:1", "mci-nap=2:2", "rbl-len=3:1", "rma-psv=5:1", "slo-bet=0:2"]],
+      ["2026-11-25", ["sab-bar@18:45=1:4", "sla-vil@18:45=0:1", "atm-vik=2:0", "cbr-liv=0:3", "int-vfb=2:0", "sha-fen=0:1", "lil-bay=2:1", "psg-rom=2:2", "scp-mun=2:2"]],
     ],
   },
   {
     jornada: 6,
     dias: [
-      ["2026-12-08", ["vik-fey@18:45", "vil-sab@18:45", "aek-gal", "rom-scp", "avl-psg", "bar-mci", "bay-sla", "mun-rbl", "nap-cbr"]],
+      ["2026-12-08", ["vik-fey@18:45=3:2", "vil-sab@18:45=4:2", "aek-gal=3:3", "rom-scp=0:0", "avl-psg=1:1", "bar-mci=2:1", "bay-sla=3:5", "mun-rbl=1:1", "nap-cbr=2:1"]],
       ["2026-12-09", ["bet-com@18:45", "slo-sha@18:45", "ars-rma", "bvb-int", "lask-fen", "liv-por", "len-bod", "psv-atm", "vfb-lil"]],
     ],
   },

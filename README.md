@@ -30,7 +30,7 @@ Framer Motion · Lucide · Supabase (Postgres + Realtime). Toda la interfaz vive
 ## Datos
 
 - **Calendario oficial UEFA 2026/27** tomado de uefa.com: los 144 partidos de la fase de liga
-  (36 clubes, 8 jornadas) con fecha y hora, resultados de las jornadas 1 y 2, y las fechas de
+  (36 clubes, 8 jornadas) con fecha y hora, resultados hasta el 8 de diciembre de 2026 (jornadas 1 a 5 y la primera noche de la 6), y las fechas de
   play-off, octavos, cuartos, semifinales y la final (5 de junio de 2027, Metropolitano). Vive en
   `FASE_LIGA` dentro del componente; para cargar un resultado nuevo se agrega `=goles:goles` al cruce.
 - El estado (Próximamente / En vivo / Final) se calcula con la hora del partido. Los **resultados reales,
