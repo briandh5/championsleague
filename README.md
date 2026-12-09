@@ -30,7 +30,7 @@ Framer Motion · Lucide · Supabase (Postgres + Realtime). Toda la interfaz vive
 ## Datos
 
 - **Calendario oficial UEFA 2026/27** tomado de uefa.com: los 144 partidos de la fase de liga
-  (36 clubes, 8 jornadas) con fecha y hora, resultados de las jornadas 1 y 2, y las fechas de
+  (36 clubes, 8 jornadas) con fecha y hora, resultados hasta el 8 de diciembre de 2026 (jornadas 1 a 5 y la primera noche de la 6), y las fechas de
   play-off, octavos, cuartos, semifinales y la final (5 de junio de 2027, Metropolitano). Vive en
   `FASE_LIGA` dentro del componente; para cargar un resultado nuevo se agrega `=goles:goles` al cruce.
 - El estado (Próximamente / En vivo / Final) se calcula con la hora del partido. Los **resultados reales,
@@ -56,6 +56,20 @@ un marcador en vivo simulado.
 npm install
 npm run dev
 ```
+
+## Calidad
+
+```bash
+npm run typecheck   # TypeScript estricto
+npm test            # pruebas unitarias (Vitest)
+npm run build       # build de producción
+```
+
+La lógica que no depende de React vive en [`lib/dominio`](lib/dominio) y tiene pruebas:
+tabla de posiciones con los 8 criterios de desempate del reglamento UEFA 2026/27 (art. 18), estado y minuto del partido, conversión de hora de Madrid
+(comparada día por día con la zona `Europe/Madrid`), enlaces cortos, hashtags, Google Calendar,
+citas del chat y el emparejamiento de nombres de clubes con ESPN. GitHub Actions corre las tres
+revisiones en cada pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## Publicar en Vercel
 

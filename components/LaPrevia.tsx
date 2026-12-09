@@ -31,6 +31,22 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import type { Feature, FeatureCollection, Geometry, MultiLineString } from "geojson";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { mostrarAviso, pushSoportado, registrarSW, suscribirCel } from "@/lib/push";
+import type { Equipo, Fase, FilaTabla, Gol, Partido, Respuesta } from "@/lib/dominio/tipos";
+import { claveDia, conEstado, faltan, hash, horaMadrid } from "@/lib/dominio/tiempo";
+import { mismoEquipo } from "@/lib/dominio/equipos";
+import {
+  aBase64,
+  deBase64,
+  ENLACE_CORTO,
+  enlaceGoogleCalendar,
+  fechaGoogle,
+  HASHTAG_OK,
+  limpiarHashtag,
+  slugPartido,
+  sugerirHashtag,
+} from "@/lib/dominio/enlaces";
+import { calcularTabla, zonaTabla } from "@/lib/dominio/tabla";
+import { citaEnTexto, leerCitaEnTexto, quitarCitaDeTexto } from "@/lib/dominio/citas";
 import mundoTopo from "world-atlas/countries-110m.json";
 import eeuuTopo from "us-atlas/states-10m.json";
 import {
@@ -71,50 +87,13 @@ import {
 
 /* ────────────────────────────── Tipos ────────────────────────────── */
 
-export type Fase = "Fase de liga" | "Play-off" | "Octavos" | "Cuartos" | "Semifinal" | "Final";
+export type { Equipo, Fase, Gol, Partido } from "@/lib/dominio/tipos";
 
-export interface Equipo {
-  id: string;
-  nombre: string;
-  corto: string;
-  pais: string;
-  escudo?: string;
-  colores: [string, string];
-  estadio: string;
-  ciudad: string;
-}
 
-export interface Partido {
-  id: string;
-  fase: Fase;
-  jornada?: string;
-  inicio: string; // ISO en UTC
-  local: Equipo;
-  visita: Equipo;
-  estadio: string;
-  ciudad: string;
-  estado: "programado" | "vivo" | "final";
-  golesLocal?: number;
-  golesVisita?: number;
-  minuto?: string;
-  goles?: Gol[];
-}
+/** Dónde se ve el partido. Los planes viejos pueden traer "bar" o "restaurante": cuentan como "lugar". */
+type TipoLugar = "lugar" | "casa";
+const tipoDe = (t: string): TipoLugar => (t === "casa" ? "casa" : "lugar");
 
-/** Gol con minuto y autor; `lado` dice si lo anotó el local (L) o la visita (V). */
-export interface Gol {
-  min: string;
-  jugador: string;
-  lado: "L" | "V";
-  tipo?: "penal" | "propia";
-}
-
-type TipoLugar = "bar" | "restaurante" | "casa";
-
-/** Mensaje al que se contesta (se guarda una copia corta para mostrarla citada). */
-interface Respuesta {
-  autor: string;
-  texto: string;
-}
 
 interface Mensaje {
   id: string;
@@ -229,13 +208,6 @@ const POR_DEFINIR: Equipo = {
   ciudad: "",
 };
 
-/** Hora de Madrid (CET/CEST) a ISO UTC. */
-function horaMadrid(fecha: string, hora: string): string {
-  const [y, m, d] = fecha.split("-").map(Number);
-  const [hh, mm] = hora.split(":").map(Number);
-  const verano = (y === 2026 && (m < 10 || (m === 10 && d < 25))) || (y === 2027 && (m > 3 || (m === 3 && d >= 28)));
-  return new Date(Date.UTC(y, m - 1, d, hh - (verano ? 2 : 1), mm)).toISOString();
-}
 
 /**
  * Fase de liga 2026/27 tal como la publica uefa.com (horario de Madrid).
@@ -261,27 +233,27 @@ const FASE_LIGA: { jornada: number; dias: [string, string[]][] }[] = [
     jornada: 3,
     dias: [
       ["2026-10-20", ["fen-sla@18:45=2:2", "sab-bvb@18:45=1:2", "rom-slo=4:0", "por-psv=0:1", "liv-vil=4:3", "mci-aek=5:1", "psg-bar=4:2", "nap-bod=4:3", "vfb-atm=1:1"]],
-      ["2026-10-21", ["com-mun@18:45", "lil-gal@18:45", "avl-vik", "cbr-len", "bay-ars", "int-sha", "rma-rbl", "bet-fey", "scp-lask"]],
+      ["2026-10-21", ["com-mun@18:45=4:1", "lil-gal@18:45=2:4", "avl-vik=3:1", "cbr-len=3:0", "bay-ars=2:2", "int-sha=1:0", "rma-rbl=4:1", "bet-fey=1:0", "scp-lask=2:3"]],
     ],
   },
   {
     jornada: 4,
     dias: [
-      ["2026-11-03", ["sha-scp@18:45", "gal-vfb@18:45", "atm-bay", "bar-avl", "fey-int", "bod-lil", "lask-slo", "mun-rom", "vil-psg"]],
-      ["2026-11-04", ["aek-rma@18:45", "fen-liv@18:45", "bvb-bet", "por-nap", "psv-cbr", "rbl-mci", "len-com", "sla-ars", "vik-sab"]],
+      ["2026-11-03", ["sha-scp@18:45=0:1", "gal-vfb@18:45=2:0", "atm-bay=0:2", "bar-avl=3:0", "fey-int=0:3", "bod-lil=0:0", "lask-slo=4:0", "mun-rom=3:2", "vil-psg=0:6"]],
+      ["2026-11-04", ["aek-rma@18:45=2:3", "fen-liv@18:45=3:2", "bvb-bet=2:1", "por-nap=4:1", "psv-cbr=1:2", "rbl-mci=2:3", "len-com=1:9", "sla-ars=1:2", "vik-sab=4:1"]],
     ],
   },
   {
     jornada: 5,
     dias: [
-      ["2026-11-24", ["bod-lask@18:45", "gal-avl@18:45", "ars-bvb", "com-aek", "fey-por", "mci-nap", "rbl-len", "rma-psv", "slo-bet"]],
-      ["2026-11-25", ["sab-bar@18:45", "sla-vil@18:45", "atm-vik", "cbr-liv", "int-vfb", "sha-fen", "lil-bay", "psg-rom", "scp-mun"]],
+      ["2026-11-24", ["bod-lask@18:45=1:0", "gal-avl@18:45=1:0", "ars-bvb=1:1", "com-aek=1:0", "fey-por=0:1", "mci-nap=2:2", "rbl-len=3:1", "rma-psv=5:1", "slo-bet=0:2"]],
+      ["2026-11-25", ["sab-bar@18:45=1:4", "sla-vil@18:45=0:1", "atm-vik=2:0", "cbr-liv=0:3", "int-vfb=2:0", "sha-fen=0:1", "lil-bay=2:1", "psg-rom=2:2", "scp-mun=2:2"]],
     ],
   },
   {
     jornada: 6,
     dias: [
-      ["2026-12-08", ["vik-fey@18:45", "vil-sab@18:45", "aek-gal", "rom-scp", "avl-psg", "bar-mci", "bay-sla", "mun-rbl", "nap-cbr"]],
+      ["2026-12-08", ["vik-fey@18:45=3:2", "vil-sab@18:45=4:2", "aek-gal=3:3", "rom-scp=0:0", "avl-psg=1:1", "bar-mci=2:1", "bay-sla=3:5", "mun-rbl=1:1", "nap-cbr=2:1"]],
       ["2026-12-09", ["bet-com@18:45", "slo-sha@18:45", "ars-rma", "bvb-int", "lask-fen", "liv-por", "len-bod", "psv-atm", "vfb-lil"]],
     ],
   },
@@ -371,55 +343,6 @@ function calendarioOficial(): Partido[] {
   return partidos.sort((a, b) => a.inicio.localeCompare(b.inicio) || a.id.localeCompare(b.id));
 }
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-/**
- * Estado del partido según la hora: programado, en juego (con minuto) o terminado.
- * El marcador sale del resultado oficial o de la fuente en vivo; solo en modo demo se simula.
- */
-function conEstado(p: Partido, ahora: number, demo: boolean): Partido {
-  if (p.estado === "final" && p.golesLocal !== undefined) return p;
-  const t = (ahora - Date.parse(p.inicio)) / 60000;
-  if (t < 0) return { ...p, estado: "programado", minuto: undefined };
-  if (t >= 112) {
-    if (!demo) return { ...p, estado: "final", minuto: undefined };
-  }
-  const jugado = t <= 47 ? t : t < 62 ? 45 : Math.min(45 + (t - 62), 95);
-  const minuto =
-    t >= 112 ? undefined : t <= 47 ? (t > 45 ? "45+" : `${Math.floor(t) + 1}'`) : t < 62 ? "Descanso" : jugado > 90 ? "90+" : `${Math.floor(jugado) + 1}'`;
-  const estado: Partido["estado"] = t >= 112 ? "final" : "vivo";
-  if (!demo || p.local.id === "tbd") return { ...p, estado, minuto };
-  const h = hash(p.id);
-  const totalL = [0, 1, 1, 2, 2, 3, 1, 0, 2, 4][h % 10];
-  const totalV = [0, 1, 0, 1, 2, 1, 3, 0, 1, 2][(h >>> 4) % 10];
-  const goles = (cuantos: number, sal: string) =>
-    Array.from({ length: cuantos }, (_, i) => 1 + (hash(`${p.id}${sal}${i}`) % 92)).filter((m) => m <= (t >= 112 ? 99 : jugado)).length;
-  return { ...p, estado, minuto, golesLocal: goles(totalL, "L"), golesVisita: goles(totalV, "V") };
-}
-
-const normal = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/ø/g, "o")
-    .replace(/æ/g, "ae")
-    .replace(/ß/g, "ss")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\b(fc|cf|ac|ssc|sl|sk|rc|rb|afc|as|vfb)\b/g, "")
-    .replace(/[^a-z0-9]/g, "");
-const mismoEquipo = (a: string, b: string) => {
-  const x = normal(a);
-  const y = normal(b);
-  // Prefijo de 6 letras para "Bayern München"/"Bayern Munich" o "Slavia Praha"/"Slavia Prague", sin confundir a los dos Manchester.
-  return !!x && !!y && (x === y || x.includes(y) || y.includes(x) || (x.slice(0, 6) === y.slice(0, 6) && !x.startsWith("manche")));
-};
 
 /* ────────────────────────────── Utilidades ────────────────────────────── */
 
@@ -433,20 +356,8 @@ const fmtDiaCorto = (d: Date) => ({
   dia: d.getDate(),
   mes: new Intl.DateTimeFormat("es", { month: "short" }).format(d).replace(".", ""),
 });
-const claveDia = (iso: string) => {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const zonaLocal = () => Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " ");
 
-function faltan(iso: string, ahora: number): string {
-  const min = Math.round((Date.parse(iso) - ahora) / 60000);
-  if (min < 60) return `en ${min} min`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `en ${h} h`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "mañana" : `en ${d} días`;
-}
 
 function leer<T>(clave: string, porDefecto: T): T {
   try {
@@ -464,42 +375,7 @@ function guardar(clave: string, valor: unknown) {
   }
 }
 
-const aBase64 = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const deBase64 = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
 
-const fechaGoogle = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
-
-/* Enlaces cortos: /bayernVsBarcelona4noviembre para un partido y /ChampionsXalapa (su hashtag) para un plan. */
-const APODOS: Record<string, string> = {
-  bay: "Bayern", psg: "PSG", atm: "Atletico", mci: "ManCity", mun: "ManUnited", bvb: "Dortmund", rbl: "Leipzig", psv: "PSV",
-  sha: "Shakhtar", cbr: "Brujas", sla: "Slavia", aek: "AEK", slo: "Slovan", scp: "Sporting", bod: "Bodo", bet: "Betis", lask: "LASK",
-};
-const sinAcentos = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/g, "o").replace(/ı/g, "i").replace(/ş/g, "s");
-const apodo = (e: Equipo) => APODOS[e.id] ?? sinAcentos(e.nombre).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
-// La fecha va en hora de Madrid para que el enlace sea el mismo en cualquier país.
-const fechaEnlace = (iso: string) => {
-  const f = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", timeZone: "Europe/Madrid" }).formatToParts(new Date(iso));
-  return (f.find((x) => x.type === "day")?.value ?? "") + sinAcentos(f.find((x) => x.type === "month")?.value ?? "");
-};
-function slugPartido(p: Partido) {
-  const a = apodo(p.local);
-  const inicio = a === a.toUpperCase() ? a.toLowerCase() : a[0].toLowerCase() + a.slice(1);
-  return inicio + "Vs" + apodo(p.visita) + fechaEnlace(p.inicio);
-}
-const ENLACE_CORTO = /^[A-Za-z0-9_]{3,80}$/;
-
-function enlaceGoogleCalendar(titulo: string, inicio: string, lugar: string, detalles: string) {
-  const ini = new Date(inicio);
-  const fin = new Date(ini.getTime() + 2 * 60 * 60 * 1000);
-  const q = new URLSearchParams({
-    action: "TEMPLATE",
-    text: titulo,
-    dates: `${fechaGoogle(ini)}/${fechaGoogle(fin)}`,
-    details: detalles,
-    location: lugar,
-  });
-  return `https://calendar.google.com/calendar/render?${q.toString()}`;
-}
 
 /** Archivo .ics con alarmas 1 día y 1 hora antes: los recordatorios llegan aunque la app esté cerrada. */
 function descargarIcs(titulo: string, inicio: string, lugar: string, detalles: string, alarmas: { dia: boolean; hora: boolean }) {
@@ -532,19 +408,9 @@ function descargarIcs(titulo: string, inicio: string, lugar: string, detalles: s
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const HASHTAG_OK = /^#[\p{L}\p{N}_]{3,30}$/u;
-const limpiarHashtag = (s: string) => `#${s.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")}`;
-const sugerirHashtag = (ciudad: string, existentes: string[]) => {
-  const base = limpiarHashtag(`Champions${ciudad.replace(/\s+/g, "")}`).slice(0, 28);
-  let tag = base;
-  let i = 2;
-  const usados = new Set(existentes.map((t) => t.toLowerCase()));
-  while (usados.has(tag.toLowerCase())) tag = `${base}${i++}`;
-  return tag;
-};
 
-const EMOJI: Record<TipoLugar, string> = { bar: "🍺", restaurante: "🌮", casa: "🏠" };
-const NOMBRE_TIPO: Record<TipoLugar, string> = { bar: "Bar", restaurante: "Restaurante", casa: "Casa" };
+const EMOJI: Record<TipoLugar, string> = { lugar: "📺", casa: "🏠" };
+const NOMBRE_TIPO: Record<TipoLugar, string> = { lugar: "Lugar", casa: "Casa" };
 
 /* ─────────────────────────── Hooks de estado ─────────────────────────── */
 
@@ -835,7 +701,7 @@ function TarjetaPartido({
               onClick={() => onVerPlan(pl)}
               className="shrink-0 rounded-full bg-oro/15 px-2.5 py-1 text-xs font-bold text-oro ring-1 ring-oro/30 transition hover:bg-oro/25"
             >
-              {EMOJI[pl.tipo]} {pl.hashtag}
+              {EMOJI[tipoDe(pl.tipo)]} {pl.hashtag}
             </button>
           ))}
         </div>
@@ -866,47 +732,6 @@ function TarjetaPartido({
 
 /* ─────────────────────────── Tabla de posiciones ─────────────────────────── */
 
-interface FilaTabla {
-  equipo: Equipo;
-  pos: number;
-  pj: number;
-  g: number;
-  e: number;
-  p: number;
-  gf: number;
-  gc: number;
-  pts: number;
-}
-
-/** Tabla de la fase de liga con los partidos terminados y los que están en juego (cuenta el marcador del momento). */
-function calcularTabla(partidos: Partido[]): FilaTabla[] {
-  const filas = new Map<string, FilaTabla>();
-  const fila = (eq: Equipo) => {
-    let f = filas.get(eq.id);
-    if (!f) filas.set(eq.id, (f = { equipo: eq, pos: 0, pj: 0, g: 0, e: 0, p: 0, gf: 0, gc: 0, pts: 0 }));
-    return f;
-  };
-  for (const m of partidos) {
-    if (m.fase !== "Fase de liga" || m.local.id === "tbd") continue;
-    const l = fila(m.local);
-    const v = fila(m.visita);
-    if (m.estado === "programado" || m.golesLocal === undefined || m.golesVisita === undefined) continue;
-    const a = m.golesLocal;
-    const b = m.golesVisita;
-    l.pj++, v.pj++;
-    l.gf += a, l.gc += b, v.gf += b, v.gc += a;
-    if (a > b) (l.g++, l.pts += 3, v.p++);
-    else if (a < b) (v.g++, v.pts += 3, l.p++);
-    else (l.e++, v.e++, l.pts++, v.pts++);
-  }
-  const orden = [...filas.values()].sort(
-    (x, y) => y.pts - x.pts || y.gf - y.gc - (x.gf - x.gc) || y.gf - x.gf || x.equipo.nombre.localeCompare(y.equipo.nombre, "es"),
-  );
-  orden.forEach((f, i) => (f.pos = i + 1));
-  return orden;
-}
-
-const zonaTabla = (pos: number) => (pos <= 8 ? "octavos" : pos <= 24 ? "playoff" : "fuera");
 const COLOR_ZONA = { octavos: "#2ee6a6", playoff: "#f2c94c", fuera: "#ff4d6d" } as const;
 
 function Posicion({ f }: { f?: FilaTabla }) {
@@ -1552,7 +1377,7 @@ function PinSvg({ tipo, color, activo, etiqueta, nuevo }: { tipo: TipoLugar | "n
         <path d="M22 2C11 2 2 10.6 2 21.4 2 36 22 52 22 52s20-16 20-30.6C42 10.6 33 2 22 2z" fill={color} stroke="#0b0e28" strokeWidth="3.5" strokeLinejoin="round" />
         <circle cx="22" cy="21" r="12.5" fill="#fff" stroke="#0b0e28" strokeWidth="2.5" />
         <text x="22" y="27" textAnchor="middle" fontSize="16">
-          {tipo === "nuevo" ? "⚽" : EMOJI[tipo]}
+          {tipo === "nuevo" ? "⚽" : EMOJI[tipoDe(tipo)]}
         </text>
       </g>
       {etiqueta && (
@@ -1749,6 +1574,9 @@ function FichaClub({ equipo, x, y, ancho, alto, onCerrar }: { equipo: Equipo; x:
   );
 }
 
+/** Milisegundos que se espera un segundo toque antes de tomar el primero como "poner pin". */
+const ESPERA_DOBLE_TOQUE = 280;
+
 function MapaSvg({
   planes,
   partidosPorId,
@@ -1782,6 +1610,13 @@ function MapaSvg({
   const punteros = useRef(new Map<number, { x: number; y: number }>());
   const gesto = useRef<{ x: number; y: number; vista: VistaMapa; movido: boolean; dist?: number; k?: number } | null>(null);
   const animacion = useRef<number | null>(null);
+  /** Último toque sin arrastre: espera un momento por si llega el segundo (doble toque = acercar). */
+  const toque = useRef<{ t: number; x: number; y: number; espera: number } | null>(null);
+  const olvidarToque = () => {
+    if (toque.current) clearTimeout(toque.current.espera);
+    toque.current = null;
+  };
+  useEffect(() => olvidarToque, []);
 
   useEffect(() => {
     const el = caja.current;
@@ -1939,6 +1774,7 @@ function MapaSvg({
       } catch {
         /* sin captura: se sigue igual */
       }
+      olvidarToque();
       const dist = Math.max(40, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
       gesto.current = { x: 0, y: 0, vista: vistaRef.current, movido: true, dist, k: vistaRef.current.k };
     }
@@ -1962,6 +1798,7 @@ function MapaSvg({
     const dy = pts[0].y - g.y;
     if (!g.movido && Math.hypot(dx, dy) > 5) {
       g.movido = true;
+      olvidarToque();
       e.currentTarget.setPointerCapture(e.pointerId);
     }
     if (g.movido) setVista(limitar({ k: g.vista.k, x: g.vista.x + dx, y: g.vista.y + dy }));
@@ -1985,12 +1822,25 @@ function MapaSvg({
     const [lng, lat] = coords;
     const vuelta = proy([lng, lat]);
     if (!vuelta || Math.hypot(vuelta[0] - (p.x - v.x) / v.k, vuelta[1] - (p.y - v.y) / v.k) > 1) return; // fuera del globo
-    // Poniendo pin: el pin está fijo al centro; tocar un lugar lo trae al centro (sin cambiar el zoom).
-    if (modoPin) {
-      const q = proy([lng, lat]);
-      if (q) irA({ k: v.k, x: tam.w / 2 - q[0] * v.k, y: tam.h / 2 - q[1] * v.k });
+    // Un toque pone el pin ahí; dos toques seguidos en el mismo sitio acercan el mapa.
+    const ahora = performance.now();
+    const previo = toque.current;
+    if (previo && ahora - previo.t < ESPERA_DOBLE_TOQUE && Math.hypot(previo.x - p.x, previo.y - p.y) < 30) {
+      olvidarToque();
+      acercar(p, lng, lat);
       return;
     }
+    olvidarToque();
+    const espera = window.setTimeout(() => {
+      toque.current = null;
+      onElegir(lat, lng);
+    }, ESPERA_DOBLE_TOQUE);
+    toque.current = { t: ahora, x: p.x, y: p.y, espera };
+  };
+
+  /** Doble toque: acerca por niveles (continente, país, estado) o al doble donde tocaste. */
+  const acercar = (p: { x: number; y: number }, lng: number, lat: number) => {
+    const v = vistaRef.current;
     // Vista por continentes: tocar uno acerca el mapa a esa zona.
     const escala = Math.min(1, Math.max(tam.w, 1) / 820);
     if (v.k * escala >= ZOOM_PAISES) {
@@ -2400,7 +2250,7 @@ function MapaSvg({
             exit={{ opacity: 0 }}
             className="pointer-events-none absolute inset-x-0 top-[5.5rem] z-10 mx-auto w-max max-w-[70%] rounded-full border-2 border-noche bg-white/95 px-3 py-1.5 text-center text-xs font-bold text-noche shadow-comic"
           >
-            Toca un continente para acercarte · o pellizca con dos dedos
+            Toca para poner tu pin · doble toque para acercarte
           </motion.p>
         )}
       </AnimatePresence>
@@ -2486,7 +2336,7 @@ function Buscador({
                   }}
                   className="flex w-full items-center gap-3 border-t border-white/5 px-3 py-2.5 text-left hover:bg-white/5"
                 >
-                  <span className="text-xl">{EMOJI[pl.tipo]}</span>
+                  <span className="text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-oro">{pl.hashtag}</span>
                     <span className="block truncate text-xs text-white/60">
@@ -2854,7 +2704,7 @@ function FormularioPin({
     };
   }, [punto.lat, punto.lng]);
   const [lugar, setLugar] = useState("");
-  const [tipo, setTipo] = useState<TipoLugar>("bar");
+  const [tipo, setTipo] = useState<TipoLugar>("lugar");
   const [hashtag, setHashtag] = useState("#");
   const [tocadoTag, setTocadoTag] = useState(false);
   const [anfitrion, setAnfitrion] = useState(yo);
@@ -2934,7 +2784,7 @@ function FormularioPin({
         </Campo>
 
         <Campo etiqueta="¿Dónde se juntan?">
-          <div className="mb-2 grid grid-cols-3 gap-2">
+          <div className="mb-2 grid grid-cols-2 gap-2">
             {(Object.keys(EMOJI) as TipoLugar[]).map((t) => (
               <motion.button
                 key={t}
@@ -2954,7 +2804,7 @@ function FormularioPin({
             value={lugar}
             onChange={(e) => setLugar(e.target.value)}
             className={claseInput}
-            placeholder={tipo === "casa" ? "Casa de Memo" : tipo === "bar" ? "La Cantina del Gol" : "Tacos El Güero"}
+            placeholder={tipo === "casa" ? "Casa de Memo" : "La Terraza del Gol"}
           />
         </Campo>
 
@@ -3112,7 +2962,7 @@ function DetallePlan({
 
         {/* Lugar */}
         <div className="flex items-start gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-oro/15 text-2xl ring-1 ring-oro/30">{EMOJI[plan.tipo]}</span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-oro/15 text-2xl ring-1 ring-oro/30">{EMOJI[tipoDe(plan.tipo)]}</span>
           <div className="min-w-0">
             <p className="font-display text-xl font-bold leading-tight">{plan.lugar}</p>
             <p className="text-sm text-white/60">
@@ -3316,7 +3166,7 @@ function ListaPlanes({
               onClick={() => onAbrir(pl)}
               className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-noche-800/80 p-3 text-left transition hover:border-neon/40"
             >
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[.06] text-xl">{EMOJI[pl.tipo]}</span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[.06] text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate font-extrabold text-oro">{pl.hashtag}</span>
@@ -3437,16 +3287,6 @@ interface FilaMensaje {
 
 type Recordatorios = Record<string, Plan["recordatorios"]>;
 
-// Si la base no tiene la columna `responde`, la cita viaja dentro del texto en una primera línea marcada (invisible).
-const MARCA_CITA = "\u2063";
-const citaEnTexto = (r: Respuesta, texto: string) => `${MARCA_CITA}${r.autor}${MARCA_CITA}${r.texto.replace(/\s+/g, " ").slice(0, 100)}\n${texto}`;
-function leerCitaEnTexto(texto: string): Respuesta | null {
-  if (!texto.startsWith(MARCA_CITA)) return null;
-  const fin = texto.indexOf("\n");
-  const [, autor, cita] = texto.slice(0, fin < 0 ? undefined : fin).split(MARCA_CITA);
-  return autor ? { autor, texto: cita ?? "" } : null;
-}
-const quitarCitaDeTexto = (texto: string) => texto.slice(texto.indexOf("\n") + 1);
 
 /** Lee todo lo compartido y lo arma como planes con sus confirmados y su chat. */
 async function leerNube(recordatorios: Recordatorios): Promise<{ planes: Plan[]; general: Mensaje[] } | null> {
@@ -3480,7 +3320,7 @@ async function leerNube(recordatorios: Recordatorios): Promise<{ planes: Plan[];
     estado: f.estado,
     ciudad: f.ciudad,
     lugar: f.lugar,
-    tipo: f.tipo,
+    tipo: tipoDe(f.tipo),
     hashtag: f.hashtag,
     anfitrion: f.anfitrion,
     invitados: f.invitados ?? [],
@@ -3629,7 +3469,7 @@ function CentroPersonal({
       tipo: "plan",
       nodo: (
         <button onClick={() => onAbrirPlan(pl)} className="flex w-full items-center gap-3 text-left">
-          <span className="text-xl">{EMOJI[pl.tipo]}</span>
+          <span className="text-xl">{EMOJI[tipoDe(pl.tipo)]}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold text-oro">{pl.hashtag}</span>
             <span className="block truncate text-xs text-white/45">
@@ -4495,6 +4335,9 @@ export default function LaPrevia() {
   };
 
   const elegirPunto = (lat: number, lng: number) => {
+    // Tocar el mapa sin haber pulsado "Poner mi pin" empieza un plan nuevo, sin partido elegido.
+    if (!modoPin) setPartidoPin(null);
+    setAbierto(null);
     setBorrador({ lat, lng });
     setModoPin(false);
   };
@@ -4842,7 +4685,7 @@ export default function LaPrevia() {
                 <motion.span animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1 }} className="text-2xl">
                   📍
                 </motion.span>
-                <p className="flex-1 text-sm font-extrabold leading-tight">Mueve el mapa (o toca el lugar) para dejar el pin justo donde se juntan y pulsa "Clavar aquí".</p>
+                <p className="flex-1 text-sm font-extrabold leading-tight">Toca el lugar donde se juntan, o mueve el mapa y pulsa "Clavar aquí". Doble toque para acercar.</p>
                 <button onClick={() => setModoPin(false)} aria-label="Cancelar" className="rounded-lg p-1 hover:bg-noche/10">
                   <X className="h-5 w-5" />
                 </button>
