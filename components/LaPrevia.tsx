@@ -1574,6 +1574,16 @@ function FichaClub({ equipo, x, y, ancho, alto, onCerrar }: { equipo: Equipo; x:
   );
 }
 
+/** Hace que un elemento del mapa con role="button" se pueda enfocar con Tab y activar con Enter o Espacio. */
+const conTeclado = (accion: () => void) => ({
+  tabIndex: 0,
+  onKeyDown: (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    accion();
+  },
+});
+
 /** Milisegundos que se espera un segundo toque antes de tomar el primero como "poner pin". */
 const ESPERA_DOBLE_TOQUE = 280;
 
@@ -1867,7 +1877,10 @@ function MapaSvg({
       for (const x of GEO_CONTINENTES) {
         const q = x.clave === "an" ? null : proy(x.etiqueta);
         const d = q ? Math.hypot(q[0] * v.k + v.x - p.x, q[1] * v.k + v.y - p.y) : Infinity;
-        if (d < dist) (dist = d), (mejor = x);
+        if (d < dist) {
+          dist = d;
+          mejor = x;
+        }
       }
       return mejor;
     };
@@ -2155,6 +2168,7 @@ function MapaSvg({
                     pointerEvents="all"
                     className="cursor-pointer"
                     onClick={() => !modoPin && setFicha("psg")}
+                    {...conTeclado(() => !modoPin && setFicha("psg"))}
                     role="button"
                     aria-label="Historia de Paris Saint-Germain en la Champions"
                   />
@@ -2176,7 +2190,7 @@ function MapaSvg({
               // El PSG ya está en Francia con sus dos estrellas: un solo escudo.
               if (id === "psg" || !eq || !visible(s)) return null;
               return (
-                <g key={id} {...(modoPin ? {} : { "data-pin": true })} className="cursor-pointer" onClick={() => !modoPin && setFicha(id)} role="button" aria-label={`Historia de ${eq.nombre} en la Champions`}>
+                <g key={id} {...(modoPin ? {} : { "data-pin": true })} className="cursor-pointer" onClick={() => !modoPin && setFicha(id)} {...conTeclado(() => !modoPin && setFicha(id))} role="button" aria-label={`Historia de ${eq.nombre} en la Champions`}>
                   <circle cx={s.x} cy={s.y} r={tamEscudo / 2 + 6} fill="transparent" />
                   <foreignObject x={s.x - tamEscudo / 2} y={s.y - tamEscudo / 2} width={tamEscudo} height={tamEscudo} pointerEvents="none">
                     <div style={{ width: tamEscudo, height: tamEscudo }}>
@@ -2192,7 +2206,7 @@ function MapaSvg({
             if (!s) return null;
             const esActivo = activo === pl.id;
             return (
-              <g key={pl.id} data-pin transform={`translate(${s.x} ${s.y})`} className="cursor-pointer" onClick={() => onAbrir(pl)} role="button" aria-label={`${pl.hashtag} en ${pl.lugar}`}>
+              <g key={pl.id} data-pin transform={`translate(${s.x} ${s.y})`} className="cursor-pointer" onClick={() => onAbrir(pl)} {...conTeclado(() => onAbrir(pl))} role="button" aria-label={`${pl.hashtag} en ${pl.lugar}`}>
                 <PinSvg tipo={pl.tipo} color={color(pl)} activo={esActivo} etiqueta={esActivo ? pl.hashtag : undefined} />
               </g>
             );
@@ -2622,25 +2636,35 @@ function Hoja({ children, onCerrar, titulo }: { children: React.ReactNode; onCer
   }, [onCerrar]);
   // En celular, el mismo toque que abre la hoja (p. ej. al clavar un pin) llega después como clic al fondo: lo ignoramos.
   const abierta = useRef(Date.now());
+  // El foco entra a la hoja al abrirla y vuelve a donde estaba al cerrarla (teclado y lector de pantalla).
+  const caja = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const antes = document.activeElement as HTMLElement | null;
+    if (!caja.current?.contains(document.activeElement)) caja.current?.focus({ preventScroll: true });
+    return () => antes?.focus?.({ preventScroll: true });
+  }, []);
   return (
     <div className="fixed inset-0 z-[1200] flex items-end justify-center lg:items-stretch lg:justify-end">
       <motion.div className="absolute inset-0 bg-noche-950/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => Date.now() - abierta.current > 450 && onCerrar()} />
       <motion.section
+        ref={caja}
         role="dialog"
+        aria-modal="true"
         aria-label={titulo}
+        tabIndex={-1}
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", stiffness: 320, damping: 34 }}
-        className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t-2 border-neon/40 bg-noche-900 shadow-2xl lg:max-h-none lg:w-[460px] lg:rounded-none lg:border-l-2 lg:border-t-0"
+        className="relative flex max-h-[92dvh] w-full flex-col outline-none overflow-hidden rounded-t-3xl border-t-2 border-neon/40 bg-noche-900 shadow-2xl lg:max-h-none lg:w-[460px] lg:rounded-none lg:border-l-2 lg:border-t-0"
       >
         <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-white/20 lg:hidden" />
-        <header className="flex items-center justify-between px-5 pb-2 pt-3">
+        <div className="flex items-center justify-between px-5 pb-2 pt-3">
           <h2 className="font-display text-xl font-extrabold uppercase tracking-wide">{titulo}</h2>
           <button onClick={onCerrar} className="rounded-full p-2 hover:bg-white/10" aria-label="Cerrar">
             <X className="h-5 w-5" />
           </button>
-        </header>
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </motion.section>
     </div>
@@ -3195,8 +3219,13 @@ function ListaPlanes({
 
 function ModalNombre({ onListo, onCerrar }: { onListo: (n: string) => void; onCerrar: () => void }) {
   const [n, setN] = useState("");
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, [onCerrar]);
   return (
-    <div className="fixed inset-0 z-[1300] grid place-items-center p-4">
+    <div className="fixed inset-0 z-[1300] grid place-items-center p-4" role="dialog" aria-modal="true" aria-labelledby="titulo-nombre">
       <motion.div className="absolute inset-0 bg-noche-950/70 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCerrar} />
       <motion.form
         initial={{ scale: 0.9, opacity: 0 }}
@@ -3209,9 +3238,10 @@ function ModalNombre({ onListo, onCerrar }: { onListo: (n: string) => void; onCe
         className="relative w-full max-w-sm rounded-3xl border-2 border-oro/50 bg-noche-800 p-6 shadow-2xl"
       >
         <UserRound className="mb-3 h-8 w-8 text-oro" />
-        <h3 className="font-display text-2xl font-extrabold uppercase">¿Cómo te dicen?</h3>
+        <h2 id="titulo-nombre" className="font-display text-2xl font-extrabold uppercase">¿Cómo te dicen?</h2>
         <p className="mb-4 text-sm text-white/60">Así te verán tus amigos en los confirmados y el chat.</p>
-        <input autoFocus value={n} onChange={(e) => setN(e.target.value)} className={claseInput} placeholder="Brian" maxLength={24} />
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus -- aparece justo después de que la persona lo pide; el foco va al único campo */}
+        <input autoFocus value={n} onChange={(e) => setN(e.target.value)} className={claseInput} placeholder="Brian" maxLength={24} aria-label="Tu nombre o apodo" />
         <Boton tipo="submit" tono="oro" className="mt-4 w-full" disabled={!n.trim()}>
           Listo
         </Boton>
@@ -3571,6 +3601,7 @@ function CentroPersonal({
 
           {nuevo ? (
             <form onSubmit={guardarEvento} className="space-y-3 rounded-2xl border border-neon/30 bg-white/[.04] p-3">
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- aparece justo después de que la persona lo pide; el foco va al único campo */}
               <input autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={60} placeholder="¿Qué vas a hacer?" className={claseInput} aria-label="Título del evento" />
               <div className="grid grid-cols-2 gap-2">
                 <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={claseInput} aria-label="Fecha" />
@@ -4081,8 +4112,14 @@ export default function LaPrevia() {
       for (const pl of planes) {
         const ultimo = pl.chat.length ? Math.max(...pl.chat.map(msMensaje)) : 0;
         if (pl.id === abierto) {
-          if ((Date.parse(nuevo[pl.id] ?? "") || 0) < ultimo || !nuevo[pl.id]) (nuevo[pl.id] = marca), (cambio = true);
-        } else if (!nuevo[pl.id] && esParticipante(pl, yo, invitaciones)) (nuevo[pl.id] = marca), (cambio = true);
+          if ((Date.parse(nuevo[pl.id] ?? "") || 0) < ultimo || !nuevo[pl.id]) {
+            nuevo[pl.id] = marca;
+            cambio = true;
+          }
+        } else if (!nuevo[pl.id] && esParticipante(pl, yo, invitaciones)) {
+          nuevo[pl.id] = marca;
+          cambio = true;
+        }
       }
       return cambio ? nuevo : v;
     });
@@ -4570,9 +4607,9 @@ export default function LaPrevia() {
             )}
           </motion.button>
           <div className="leading-none">
-            <p className="font-display text-xl font-extrabold uppercase tracking-wide">
+            <h1 className="font-display text-xl font-extrabold uppercase tracking-wide">
               La <span className="text-neon">Previa</span>
-            </p>
+            </h1>
             <p className="text-[10px] font-bold uppercase tracking-[.2em] text-oro">Champions con tus amigos</p>
           </div>
         </div>
@@ -4626,9 +4663,9 @@ export default function LaPrevia() {
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      <main className="relative flex min-h-0 flex-1">
         {/* Mapa */}
-        <section className={`${vista === "mapa" ? "flex" : "hidden"} relative min-w-0 flex-1 lg:flex`}>
+        <section aria-label="Mapa de planes" className={`${vista === "mapa" ? "flex" : "hidden"} relative min-w-0 flex-1 lg:flex`}>
           <MapaSvg
             planes={filtrados}
             partidosPorId={partidosPorId}
@@ -4685,7 +4722,7 @@ export default function LaPrevia() {
                 <motion.span animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1 }} className="text-2xl">
                   📍
                 </motion.span>
-                <p className="flex-1 text-sm font-extrabold leading-tight">Toca el lugar donde se juntan, o mueve el mapa y pulsa "Clavar aquí". Doble toque para acercar.</p>
+                <p className="flex-1 text-sm font-extrabold leading-tight">Toca el lugar donde se juntan, o mueve el mapa y pulsa “Clavar aquí”. Doble toque para acercar.</p>
                 <button onClick={() => setModoPin(false)} aria-label="Cancelar" className="rounded-lg p-1 hover:bg-noche/10">
                   <X className="h-5 w-5" />
                 </button>
@@ -4722,7 +4759,7 @@ export default function LaPrevia() {
         </section>
 
         {/* Panel lateral (escritorio) / vista completa (móvil) */}
-        <aside className={`${vista === "mapa" ? "hidden" : "flex"} min-h-0 w-full flex-col border-white/10 bg-noche/70 backdrop-blur lg:flex lg:w-[440px] lg:border-l`}>
+        <section aria-label="Calendario, planes, estadísticas y chat" className={`${vista === "mapa" ? "hidden" : "flex"} min-h-0 w-full flex-col border-white/10 bg-noche/70 backdrop-blur lg:flex lg:w-[440px] lg:border-l`}>
           <div className="hidden gap-1 border-b border-white/10 p-2 lg:flex">
             {(
               [
@@ -4737,6 +4774,7 @@ export default function LaPrevia() {
                 <button
                   key={v}
                   onClick={() => setVista(v)}
+                  aria-pressed={activo}
                   className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-sm font-bold transition ${activo ? "text-noche" : "text-white/60 hover:text-white"}`}
                 >
                   {activo && <motion.span layoutId="tab-escritorio" className="absolute inset-0 rounded-xl bg-neon" />}
@@ -4748,18 +4786,18 @@ export default function LaPrevia() {
             })}
           </div>
           {panelLateral}
-        </aside>
-      </div>
+        </section>
+      </main>
 
       {/* Cinta de Liga MX, MLB y NBA (computadora) */}
-      <div className="hidden border-t border-white/10 bg-noche/80 px-3 py-1.5 lg:block">
+      <footer className="hidden border-t border-white/10 bg-noche/80 px-3 py-1.5 lg:block">
         <CintaLigas datos={ligasHoy} onAbrir={() => setVerLigas(true)} />
-      </div>
+      </footer>
 
       {/* Cinta de Liga MX, MLB y NBA y navegación inferior (móvil) */}
-      <div className="fixed inset-x-3 bottom-3 z-[1050] flex flex-col gap-1.5 lg:hidden">
+      <footer className="fixed inset-x-3 bottom-3 z-[1050] flex flex-col gap-1.5 lg:hidden">
         <CintaLigas datos={ligasHoy} onAbrir={() => setVerLigas(true)} />
-        <nav className="flex rounded-2xl border border-white/10 bg-noche-800/95 p-1.5 shadow-2xl backdrop-blur pb-[max(.375rem,env(safe-area-inset-bottom))]">
+        <nav aria-label="Secciones" className="flex rounded-2xl border border-white/10 bg-noche-800/95 p-1.5 shadow-2xl backdrop-blur pb-[max(.375rem,env(safe-area-inset-bottom))]">
           {(
             [
               ["mapa", "Mapa", MapaIcon],
@@ -4769,7 +4807,7 @@ export default function LaPrevia() {
               ["chat", "Chat", MessageCircle],
             ] as const
           ).map(([v, t, Icono]) => (
-            <button key={v} onClick={() => setVista(v)} className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold ${vista === v ? "text-noche" : "text-white/60"}`}>
+            <button key={v} onClick={() => setVista(v)} aria-pressed={vista === v} className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold ${vista === v ? "text-noche" : "text-white/60"}`}>
               {vista === v && <motion.span layoutId="tab-movil" className="absolute inset-0 rounded-xl bg-neon" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
               <Icono className="relative h-5 w-5" />
               <span className="relative">{t}</span>
@@ -4777,7 +4815,7 @@ export default function LaPrevia() {
             </button>
           ))}
         </nav>
-      </div>
+      </footer>
 
       {/* Hojas y modales */}
       <AnimatePresence>

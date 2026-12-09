@@ -49,13 +49,30 @@ export function calcularTabla(partidos: Partido[]): FilaTabla[] {
     if (m.estado === "programado" || m.golesLocal === undefined || m.golesVisita === undefined) continue;
     const a = m.golesLocal;
     const b = m.golesVisita;
-    l.pj++, v.pj++;
-    l.gf += a, l.gc += b, v.gf += b, v.gc += a;
+    l.pj++;
+    v.pj++;
+    l.gf += a;
+    l.gc += b;
+    v.gf += b;
+    v.gc += a;
     v.gfVisita += b;
-    l.rivales.push(v.equipo.id), v.rivales.push(l.equipo.id);
-    if (a > b) (l.g++, l.pts += 3, v.p++);
-    else if (a < b) (v.g++, v.gVisita++, v.pts += 3, l.p++);
-    else (l.e++, v.e++, l.pts++, v.pts++);
+    l.rivales.push(v.equipo.id);
+    v.rivales.push(l.equipo.id);
+    if (a > b) {
+      l.g++;
+      l.pts += 3;
+      v.p++;
+    } else if (a < b) {
+      v.g++;
+      v.gVisita++;
+      v.pts += 3;
+      l.p++;
+    } else {
+      l.e++;
+      v.e++;
+      l.pts++;
+      v.pts++;
+    }
   }
   // Criterios 6 a 8: lo que suman, en conjunto, los rivales que cada club ya enfrentó.
   for (const f of filas.values()) {

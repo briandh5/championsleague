@@ -50,3 +50,10 @@ body {
 }
 .cinta { animation: cinta 40s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .cinta { animation-duration: 240s; } }
+
+/* Pines y escudos del mapa: anillo visible al llegar con el teclado */
+svg [role="button"]:focus-visible {
+  outline: 3px solid #00f0ff;
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
