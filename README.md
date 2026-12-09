@@ -61,6 +61,7 @@ npm run dev
 
 ```bash
 npm run typecheck   # TypeScript estricto
+npm run lint        # ESLint: reglas de Next, TypeScript y accesibilidad (jsx-a11y)
 npm test            # pruebas unitarias (Vitest)
 npm run build       # build de producción
 ```
@@ -68,8 +69,13 @@ npm run build       # build de producción
 La lógica que no depende de React vive en [`lib/dominio`](lib/dominio) y tiene pruebas:
 tabla de posiciones con los 8 criterios de desempate del reglamento UEFA 2026/27 (art. 18), estado y minuto del partido, conversión de hora de Madrid
 (comparada día por día con la zona `Europe/Madrid`), enlaces cortos, hashtags, Google Calendar,
-citas del chat y el emparejamiento de nombres de clubes con ESPN. GitHub Actions corre las tres
+citas del chat y el emparejamiento de nombres de clubes con ESPN. GitHub Actions corre las cuatro
 revisiones en cada pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+Accesibilidad: la página usa regiones (`header`, `main`, `nav`, `footer`) y un `h1`; las hojas y
+modales son diálogos que reciben el foco y lo devuelven al cerrarse, y los pines del mapa se pueden
+enfocar con Tab y abrir con Enter. La revisión automática con axe-core (WCAG 2.1 AA) en escritorio y
+celular no reporta problemas.
 
 ## Publicar en Vercel
 

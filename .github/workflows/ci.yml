@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   verificar:
-    name: Tipos, pruebas y build
+    name: Tipos, lint, pruebas y build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - name: TypeScript estricto
         run: npm run typecheck
+      - name: ESLint (incluye accesibilidad con jsx-a11y)
+        run: npm run lint
       - name: Pruebas unitarias
         run: npm test
       - name: Build de producción
